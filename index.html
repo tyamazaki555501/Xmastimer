@@ -1,0 +1,1384 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <!-- iPad / iPhone 全画面・ホーム画面追加用メタタグ -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="60分タイマー" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0a0a0c" />
+  <title>60分ビジュアルタイマー</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Noto+Sans+JP:wght@500;700;900&family=Shippori+Mincho:wght@700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-color: #0a0a0c;
+      --ring-track: #1e1f26;
+      --accent-orange: #ff6b00;
+      --accent-orange-glow: rgba(255, 107, 0, 0.35);
+      --drum-item-height: 64px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: var(--bg-color);
+      color: #ffffff;
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      touch-action: manipulation;
+    }
+
+    .font-mincho {
+      font-family: 'Shippori Mincho', 'Noto Sans JP', serif;
+    }
+
+    /* セーフエリア対応のメインコンテナ */
+    .app-shell {
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      padding-top: max(12px, env(safe-area-inset-top));
+      padding-bottom: max(12px, env(safe-area-inset-bottom));
+      padding-left: max(12px, env(safe-area-inset-left));
+      padding-right: max(12px, env(safe-area-inset-right));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    /* タイマーリングを画面の短辺いっぱいに最大化 */
+    .timer-stage {
+      position: relative;
+      width: min(92vw, 88dvh);
+      height: min(92vw, 88dvh);
+      max-width: 820px;
+      max-height: 820px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .timer-svg {
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);
+      overflow: visible;
+      pointer-events: none;
+    }
+
+    .ring-track {
+      fill: none;
+      stroke: var(--ring-track);
+      stroke-linecap: butt;
+    }
+
+    .ring-progress {
+      fill: none;
+      stroke: var(--accent-orange);
+      stroke-linecap: butt;
+      filter: drop-shadow(0 0 14px var(--accent-orange-glow));
+      transition: stroke 0.3s ease;
+    }
+
+    /* 円の内部の統合コントロールエリア */
+    .center-hub {
+      position: absolute;
+      inset: 14%;
+      border-radius: 9999px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+    }
+
+    /* ドラム式ピッカーのスタイル */
+    .drum-container {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: calc(var(--drum-item-height) * 3);
+      overflow: hidden;
+      mask-image: linear-gradient(to bottom, transparent 0%, black 26%, black 74%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 26%, black 74%, transparent 100%);
+    }
+
+    /* 中央選択ラインのハイライト */
+    .drum-highlight {
+      position: absolute;
+      left: 10%;
+      right: 10%;
+      top: 50%;
+      height: var(--drum-item-height);
+      transform: translateY(-50%);
+      border-top: 2px solid rgba(255, 107, 0, 0.55);
+      border-bottom: 2px solid rgba(255, 107, 0, 0.55);
+      background: rgba(255, 107, 0, 0.08);
+      border-radius: 14px;
+      pointer-events: none;
+    }
+
+    .drum-wheel {
+      height: 100%;
+      overflow-y: scroll;
+      scroll-snap-type: y mandatory;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      overscroll-behavior-y: contain;
+      touch-action: pan-y;
+      padding-top: var(--drum-item-height);
+      padding-bottom: var(--drum-item-height);
+      width: 42%;
+      text-align: center;
+      cursor: grab;
+    }
+
+    .drum-wheel::-webkit-scrollbar {
+      display: none;
+    }
+
+    .drum-item {
+      height: var(--drum-item-height);
+      line-height: var(--drum-item-height);
+      scroll-snap-align: center;
+      font-variant-numeric: tabular-nums;
+      font-weight: 800;
+      font-size: clamp(2.1rem, 8.5vmin, 4.8rem);
+      color: rgba(255, 255, 255, 0.28);
+      transition: transform 0.12s ease, color 0.12s ease;
+    }
+
+    .drum-item.active {
+      color: #ffffff;
+      transform: scale(1.06);
+    }
+
+    .drum-colon {
+      font-weight: 800;
+      font-size: clamp(2rem, 7.5vmin, 4.2rem);
+      color: var(--accent-orange);
+      padding: 0 2px;
+      line-height: 1;
+      transform: translateY(-3px);
+    }
+
+    /* 稼働中・一時停止中の巨大デジタル表示 */
+    .digital-display {
+      font-variant-numeric: tabular-nums;
+      font-weight: 800;
+      font-size: clamp(3.4rem, 15.5vmin, 9.2rem);
+      line-height: 1;
+      letter-spacing: -0.03em;
+      color: #ffffff;
+      text-shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
+      cursor: pointer;
+      transition: transform 0.15s ease, opacity 0.2s ease;
+    }
+
+    .digital-display:active {
+      transform: scale(0.97);
+    }
+
+    /* 一時停止中の点滅アニメーション */
+    @keyframes pulsePaused {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+
+    .is-paused .digital-display {
+      animation: pulsePaused 1.6s infinite ease-in-out;
+      color: #ffd0ad;
+    }
+
+    /* 終了演出ステージ（円形内部にぴったり収まり、操作ボタンを常に最前面に配置） */
+    .story-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 9999px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10% 8% 12% 8%;
+    }
+
+    /* 各シーンのレイヤーは pointer-events: none にしてボタン操作を絶対に妨げない */
+    .story-scene {
+      position: absolute;
+      inset: 0;
+      bottom: 24%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.28s ease-out;
+      padding: 10% 8% 0 8%;
+      z-index: 10;
+    }
+
+    .story-scene.active {
+      opacity: 1;
+    }
+
+    /* 完了画面の操作バー（常に最前面でタップ・クリック可能） */
+    .finished-controls {
+      position: relative;
+      z-index: 50;
+      pointer-events: auto;
+      margin-top: auto;
+    }
+
+    /* 1. 午年（2026）が手を振りながら名残惜しそうに駆け去る（2.0秒） */
+    @keyframes horseGallopLeave {
+      0% { transform: translateX(42%) translateY(0px) rotate(0deg) scale(1); opacity: 0; }
+      15% { transform: translateX(12%) translateY(-8px) rotate(-3deg) scale(1.04); opacity: 1; }
+      35% { transform: translateX(2%) translateY(2px) rotate(3deg) scale(1.04); opacity: 1; }
+      55% { transform: translateX(-8%) translateY(-8px) rotate(-4deg) scale(1.02); opacity: 1; }
+      78% { transform: translateX(-50%) translateY(-12px) rotate(-6deg) scale(0.95); opacity: 0.85; }
+      100% { transform: translateX(-115%) translateY(-4px) rotate(-8deg) scale(0.84); opacity: 0; }
+    }
+    .anim-horse-leave {
+      animation: horseGallopLeave 2.0s cubic-bezier(0.32, 0.05, 0.55, 0.95) forwards;
+    }
+
+    @keyframes horseWaveHoof {
+      0%, 100% { transform: rotate(-42deg); }
+      25% { transform: rotate(-68deg); }
+      50% { transform: rotate(-35deg); }
+      75% { transform: rotate(-72deg); }
+    }
+    .anim-wave-hoof {
+      transform-origin: 54px 82px;
+      animation: horseWaveHoof 0.8s ease-in-out 2;
+    }
+
+    /* 2. サンタクロースが雪・プレゼントとともにやってくる（2.0秒） */
+    @keyframes santaArrive {
+      0% { transform: translateX(95%) translateY(-16px) rotate(-6deg) scale(0.85); opacity: 0; }
+      25% { transform: translateX(6%) translateY(3px) rotate(2deg) scale(1.04); opacity: 1; }
+      55% { transform: translateX(-2%) translateY(-5px) rotate(-2deg) scale(1.05); opacity: 1; }
+      82% { transform: translateX(-6%) translateY(0px) rotate(1deg) scale(1.03); opacity: 1; }
+      100% { transform: translateX(-28%) translateY(0px) rotate(0deg) scale(0.96); opacity: 0.15; }
+    }
+    .anim-santa {
+      animation: santaArrive 2.0s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes snowFall {
+      0% { transform: translateY(-20px) rotate(0deg); opacity: 0; }
+      25% { opacity: 1; }
+      100% { transform: translateY(55px) rotate(180deg); opacity: 0; }
+    }
+    .anim-snow-1 { animation: snowFall 1.8s linear infinite; }
+    .anim-snow-2 { animation: snowFall 1.8s linear 0.5s infinite; }
+    .anim-snow-3 { animation: snowFall 1.8s linear 1.0s infinite; }
+
+    /* 3. 大晦日のお坊さん・除夜の鐘（2.0秒） */
+    @keyframes bellStrike {
+      0% { transform: scale(0.85) translateY(15px); opacity: 0; }
+      18% { transform: scale(1.02) translateY(0); opacity: 1; }
+      34% { transform: rotate(-6deg) scale(1.05); }
+      52% { transform: rotate(5deg) scale(1.03); }
+      68% { transform: rotate(-3deg) scale(1.02); }
+      84% { transform: rotate(1deg) scale(1.0); opacity: 1; }
+      100% { transform: scale(0.95) translateY(-8px); opacity: 0.15; }
+    }
+    .anim-monk {
+      animation: bellStrike 2.0s ease-out forwards;
+    }
+
+    @keyframes gongRipple {
+      0% { transform: scale(0.4); opacity: 0.9; }
+      100% { transform: scale(2.4); opacity: 0; }
+    }
+    .anim-ripple-1 {
+      animation: gongRipple 1.2s ease-out 0.25s forwards;
+    }
+    .anim-ripple-2 {
+      animation: gongRipple 1.2s ease-out 0.75s forwards;
+    }
+
+    /* 4. お正月の神主さん・大麻（おおぬさ）でお祓い（2.0秒） */
+    @keyframes priestPurify {
+      0% { transform: scale(0.85) translateY(15px); opacity: 0; }
+      18% { transform: scale(1.03) translateY(0); opacity: 1; }
+      35% { transform: rotate(-6deg); }
+      52% { transform: rotate(6deg); }
+      68% { transform: rotate(-5deg); }
+      84% { transform: rotate(3deg); opacity: 1; }
+      100% { transform: scale(0.96) translateY(-6px); opacity: 0.15; }
+    }
+    .anim-priest {
+      animation: priestPurify 2.0s ease-out forwards;
+    }
+
+    @keyframes onusaSwing {
+      0%, 100% { transform: rotate(0deg); }
+      20% { transform: rotate(-28deg); }
+      45% { transform: rotate(26deg); }
+      70% { transform: rotate(-22deg); }
+      88% { transform: rotate(14deg); }
+    }
+    .anim-onusa {
+      transform-origin: 50% 85%;
+      animation: onusaSwing 1.8s ease-in-out forwards;
+    }
+
+    /* 5. 2027年 未年（ひつじ）登場＆最終メッセージ（2.0秒で完結・その後保持） */
+    @keyframes sheepBounceIn {
+      0% { transform: translateX(95%) translateY(18px) scale(0.75); opacity: 0; }
+      30% { transform: translateX(-8%) translateY(-16px) scale(1.06); opacity: 1; }
+      50% { transform: translateX(4%) translateY(2px) scale(0.98); opacity: 1; }
+      72% { transform: translateX(-2%) translateY(-8px) scale(1.02); opacity: 1; }
+      100% { transform: translateX(0%) translateY(0px) scale(1); opacity: 1; }
+    }
+    .anim-sheep-in {
+      animation: sheepBounceIn 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes messageGlowIn {
+      0% { opacity: 0; transform: translateY(12px) scale(0.94); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .anim-final-msg {
+      animation: messageGlowIn 0.75s ease-out 0.65s forwards;
+      opacity: 0;
+    }
+
+    /* 画面幅に応じたドラム高さの調整 */
+    @media (max-width: 480px) {
+      :root {
+        --drum-item-height: 52px;
+      }
+    }
+    @media (min-width: 768px) and (min-height: 768px) {
+      :root {
+        --drum-item-height: 82px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <!-- 上部コーナーのコンパクトツールバー（音量・全画面） -->
+    <div class="fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-4 pt-3 sm:px-6 sm:pt-5 pointer-events-none"
+         style="padding-top: max(12px, env(safe-area-inset-top));">
+      <!-- 音量コントロール -->
+      <div class="relative pointer-events-auto flex items-center gap-2 bg-zinc-900/85 backdrop-blur-md border border-zinc-800 rounded-full px-3 py-2 shadow-lg">
+        <button id="volumeToggleBtn" type="button" aria-label="音量調整"
+                class="flex items-center justify-center w-9 h-9 rounded-full text-zinc-200 hover:text-orange-400 active:scale-95 transition">
+          <svg id="volIconHigh" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+          </svg>
+          <svg id="volIconMute" class="w-6 h-6 hidden text-red-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
+          </svg>
+        </button>
+        <input id="volumeSlider" type="range" min="0" max="100" value="85" aria-label="音量スライダー"
+               class="w-20 sm:w-28 h-2 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-orange-500" />
+        <span id="volumePercent" class="text-xs font-bold text-zinc-400 w-8 text-right tabular-nums">85%</span>
+      </div>
+
+      <!-- 全画面表示ボタン -->
+      <button id="fullscreenBtn" type="button" aria-label="全画面表示"
+              class="pointer-events-auto flex items-center gap-1.5 bg-zinc-900/85 backdrop-blur-md border border-zinc-800 hover:border-zinc-600 text-zinc-200 hover:text-white rounded-full px-3.5 py-2.5 shadow-lg active:scale-95 transition">
+        <svg id="fsExpandIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/>
+        </svg>
+        <svg id="fsCompressIcon" class="w-5 h-5 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>
+        </svg>
+        <span id="fsLabel" class="text-xs font-bold hidden sm:inline">全画面</span>
+      </button>
+    </div>
+
+    <!-- iPhone Safari用ホーム画面案内トースト -->
+    <div id="iosHintToast"
+         class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden max-w-[90vw] bg-zinc-900/95 border border-orange-500/40 text-zinc-100 text-xs sm:text-sm px-4 py-3 rounded-2xl shadow-2xl text-center backdrop-blur-md">
+      iPhoneのSafariでは、画面下の共有ボタン <span class="font-bold text-orange-400">［↑］→「ホーム画面に追加」</span> から開くと完全な全画面で表示できます。
+    </div>
+
+    <!-- メインの円形ビジュアルタイマー（画面最大サイズ） -->
+    <main class="timer-stage" id="timerStage">
+      <!-- 360度 = 60分比例のSVGリング -->
+      <svg class="timer-svg" viewBox="0 0 400 400" aria-hidden="true">
+        <circle class="ring-track" cx="200" cy="200" r="176" stroke-width="32"></circle>
+        <circle id="progressCircle" class="ring-progress" cx="200" cy="200" r="176" stroke-width="32"></circle>
+      </svg>
+
+      <!-- 円の内部：時間設定（ドラム式）とデジタル表示・終了演出を統合 -->
+      <div class="center-hub">
+        <!-- 【状態1：時間設定モード（停止・リセット時）】 -->
+        <div id="setupView" class="w-full flex flex-col items-center justify-center px-2">
+          <div class="text-[11px] sm:text-xs font-bold tracking-widest text-zinc-400 mb-1 flex items-center gap-6 sm:gap-10">
+            <span>分</span>
+            <span>秒</span>
+          </div>
+
+          <!-- ドラム式ピッカー（分・秒） -->
+          <div class="drum-container" id="drumContainer">
+            <div class="drum-highlight"></div>
+            <div class="drum-wheel" id="minWheel" role="listbox" aria-label="分を選択"></div>
+            <div class="drum-colon">:</div>
+            <div class="drum-wheel" id="secWheel" role="listbox" aria-label="秒を選択"></div>
+          </div>
+
+          <!-- 円の内部に収まるコンパクトなスタート操作 -->
+          <button id="startBtn" type="button"
+                  class="mt-3 sm:mt-4 flex items-center justify-center gap-2 bg-orange-500 hover:bg-orange-400 active:scale-95 text-zinc-950 font-extrabold text-sm sm:text-base px-6 py-2.5 sm:px-8 sm:py-3 rounded-full shadow-lg shadow-orange-500/30 transition cursor-pointer">
+            <svg class="w-5 h-5 fill-current" viewBox="0 0 24 24">
+              <path d="M8 5v14l11-7z"/>
+            </svg>
+            <span>スタート</span>
+          </button>
+        </div>
+
+        <!-- 【状態2：カウントダウン中 / 一時停止中】 -->
+        <div id="runningView" class="hidden w-full flex flex-col items-center justify-center">
+          <div id="digitalDisplay" class="digital-display" title="タップで一時停止 / 再開">15:00</div>
+
+          <div class="mt-4 sm:mt-6 flex items-center justify-center gap-3">
+            <button id="pauseResumeBtn" type="button"
+                    class="flex items-center justify-center gap-1.5 bg-zinc-800/90 hover:bg-zinc-700 active:scale-95 border border-zinc-700 text-white font-bold text-xs sm:text-sm px-4 py-2 sm:px-5 sm:py-2.5 rounded-full transition cursor-pointer">
+              <svg id="pauseIcon" class="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+              </svg>
+              <svg id="resumeIcon" class="w-4 h-4 fill-current hidden text-orange-400" viewBox="0 0 24 24">
+                <path d="M8 5v14l11-7z"/>
+              </svg>
+              <span id="pauseResumeText">一時停止</span>
+            </button>
+
+            <button id="resetBtn" type="button" aria-label="リセットして時間設定へ戻る"
+                    class="flex items-center justify-center gap-1 bg-zinc-900/90 hover:bg-zinc-800 active:scale-95 border border-zinc-800 text-zinc-400 hover:text-zinc-200 font-bold text-xs sm:text-sm px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-full transition cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5M4 9a9 9 0 0114.65-3.36L20 7M20 15a9 9 0 01-14.65 3.36L4 17"/>
+              </svg>
+              <span>設定</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 【状態3：終了アニメーション演出（10秒で完結する年末年始ストーリー）】 -->
+        <div id="finishedView" class="hidden story-stage bg-gradient-to-b from-zinc-900/95 via-zinc-950/95 to-zinc-900/95 border border-amber-500/25 shadow-inner">
+          <!-- シーン1（0.0〜2.0秒）：2026年 午年（うま）が手を振りながら名残惜しそうに駆け去る -->
+          <div id="sceneHorse" class="story-scene">
+            <div class="text-xs sm:text-sm font-bold tracking-widest text-amber-300/90 mb-1">2026 午年 ありがとう！</div>
+            <div id="horseActor" class="w-24 h-24 sm:w-36 sm:h-36 flex items-center justify-center">
+              <svg viewBox="0 0 160 160" class="w-full h-full drop-shadow-lg">
+                <!-- 土ぼこり -->
+                <circle cx="122" cy="126" r="6" fill="#d6d3d1" opacity="0.6"/>
+                <circle cx="136" cy="120" r="4" fill="#d6d3d1" opacity="0.4"/>
+                <!-- しっぽ -->
+                <path d="M114 82 Q138 72 142 96 Q130 98 116 92" fill="#78350f"/>
+                <!-- 胴体 -->
+                <ellipse cx="86" cy="94" rx="34" ry="22" fill="#b45309"/>
+                <!-- 後ろ脚 -->
+                <rect x="102" y="108" width="9" height="24" rx="4" transform="rotate(-18 102 108)" fill="#92400e"/>
+                <rect x="90" y="110" width="9" height="24" rx="4" transform="rotate(14 90 110)" fill="#78350f"/>
+                <!-- 前脚（片方は走り、片方は手を振る） -->
+                <rect x="60" y="108" width="9" height="24" rx="4" transform="rotate(28 60 108)" fill="#92400e"/>
+                <rect class="anim-wave-hoof" x="50" y="76" width="8" height="22" rx="4" fill="#b45309"/>
+                <!-- 首と頭 -->
+                <path d="M56 88 L46 48 L72 52 L76 86 Z" fill="#b45309"/>
+                <ellipse cx="52" cy="48" rx="18" ry="13" transform="rotate(-15 52 48)" fill="#d97706"/>
+                <!-- 口元 -->
+                <ellipse cx="38" cy="53" rx="11" ry="9" fill="#fde68a"/>
+                <circle cx="34" cy="52" r="2" fill="#78350f"/>
+                <!-- たてがみ・耳・笑顔の目 -->
+                <path d="M62 34 Q78 44 74 74 L64 70 Q66 48 56 38 Z" fill="#451a03"/>
+                <polygon points="56,36 52,22 63,33" fill="#b45309"/>
+                <path d="M46 44 Q50 40 54 44" fill="none" stroke="#292524" stroke-width="2.5" stroke-linecap="round"/>
+                <circle cx="48" cy="51" r="3" fill="#fb7185" opacity="0.7"/>
+              </svg>
+            </div>
+            <div class="text-[11px] sm:text-xs text-zinc-400 mt-1">また12年後にね〜！</div>
+          </div>
+
+          <!-- シーン2（2.0〜4.0秒）：サンタクロースが雪やプレゼントとともにやってくる -->
+          <div id="sceneSanta" class="story-scene">
+            <div class="absolute inset-0 pointer-events-none flex justify-around items-start pt-6 text-sky-200/80 text-lg">
+              <span class="anim-snow-1">❄</span>
+              <span class="anim-snow-2">❅</span>
+              <span class="anim-snow-3">❄</span>
+            </div>
+            <div class="text-xs sm:text-sm font-bold tracking-widest text-red-400 mb-1">Merry Christmas!</div>
+            <div id="santaActor" class="w-28 h-28 sm:w-40 sm:h-40 flex items-center justify-center">
+              <svg viewBox="0 0 180 160" class="w-full h-full drop-shadow-lg">
+                <!-- プレゼント袋 -->
+                <circle cx="124" cy="96" r="26" fill="#15803d"/>
+                <path d="M108 75 L120 82 L134 74" fill="none" stroke="#facc15" stroke-width="3"/>
+                <!-- サンタの体・ベルト -->
+                <ellipse cx="82" cy="102" rx="30" ry="28" fill="#dc2626"/>
+                <rect x="53" y="102" width="58" height="8" rx="3" fill="#18181b"/>
+                <rect x="76" y="100" width="12" height="12" rx="2" fill="none" stroke="#facc15" stroke-width="3"/>
+                <!-- 顔・ひげ・帽子 -->
+                <circle cx="82" cy="64" r="20" fill="#fed7aa"/>
+                <path d="M62 66 Q62 94 82 94 Q102 94 102 66 Q92 74 82 70 Q72 74 62 66 Z" fill="#ffffff"/>
+                <circle cx="82" cy="66" r="3.5" fill="#ef4444"/>
+                <circle cx="75" cy="59" r="2.2" fill="#1c1917"/>
+                <circle cx="89" cy="59" r="2.2" fill="#1c1917"/>
+                <path d="M62 54 Q82 22 106 48 L102 56 L62 56 Z" fill="#dc2626"/>
+                <rect x="60" y="50" width="44" height="8" rx="4" fill="#ffffff"/>
+                <circle cx="109" cy="50" r="6" fill="#ffffff"/>
+                <circle cx="48" cy="86" r="7" fill="#ffffff"/>
+                <circle cx="114" cy="86" r="7" fill="#ffffff"/>
+              </svg>
+            </div>
+            <div class="text-[11px] sm:text-xs text-amber-200/90 mt-1">シャンシャン♪ 鈴の音とともに登場</div>
+          </div>
+
+          <!-- シーン3（4.0〜6.0秒）：大晦日のお坊さん（除夜の鐘） -->
+          <div id="sceneMonk" class="story-scene">
+            <div class="text-xs sm:text-sm font-bold tracking-widest text-amber-400 mb-1">大晦日・除夜の鐘</div>
+            <div id="monkActor" class="relative w-28 h-28 sm:w-40 sm:h-40 flex items-center justify-center">
+              <!-- 鐘の音の波紋 -->
+              <div id="gongRippleRing1" class="absolute left-6 top-8 w-16 h-16 rounded-full border-2 border-amber-300/80 pointer-events-none"></div>
+              <div id="gongRippleRing2" class="absolute left-6 top-8 w-16 h-16 rounded-full border-2 border-amber-200/60 pointer-events-none"></div>
+              <svg viewBox="0 0 180 160" class="w-full h-full drop-shadow-lg">
+                <!-- 鐘楼と釣鐘 -->
+                <rect x="16" y="20" width="90" height="8" rx="3" fill="#451a03"/>
+                <path d="M40 28 L72 28 L78 82 L34 82 Z" fill="#365314"/>
+                <ellipse cx="56" cy="82" rx="22" ry="5" fill="#1a2e05"/>
+                <line x1="36" y1="54" x2="76" y2="54" stroke="#a3e635" stroke-width="1.5" opacity="0.5"/>
+                <!-- 撞木 -->
+                <rect x="74" y="64" width="38" height="7" rx="3" fill="#92400e"/>
+                <!-- お坊さん -->
+                <path d="M108 134 L116 84 L148 84 L156 134 Z" fill="#1e293b"/>
+                <path d="M116 84 L148 112 L148 84 Z" fill="#d97706"/>
+                <circle cx="132" cy="64" r="17" fill="#fed7aa"/>
+                <path d="M122 62 Q126 65 129 62" fill="none" stroke="#1c1917" stroke-width="2" stroke-linecap="round"/>
+                <path d="M135 62 Q139 65 142 62" fill="none" stroke="#1c1917" stroke-width="2" stroke-linecap="round"/>
+                <path d="M129 71 Q132 74 135 71" fill="none" stroke="#1c1917" stroke-width="2" stroke-linecap="round"/>
+                <circle cx="110" cy="70" r="6" fill="#fed7aa"/>
+              </svg>
+            </div>
+            <div class="text-[11px] sm:text-xs text-zinc-300 mt-1">ゴーン… ゆく年を感謝して見送る</div>
+          </div>
+
+          <!-- シーン4（6.0〜8.0秒）：お正月の神主さん（初詣・お祓い） -->
+          <div id="scenePriest" class="story-scene">
+            <div class="text-xs sm:text-sm font-bold tracking-widest text-rose-400 mb-1">謹賀新年・初詣</div>
+            <div id="priestActor" class="w-28 h-28 sm:w-40 sm:h-40 flex items-center justify-center">
+              <svg viewBox="0 0 180 160" class="w-full h-full drop-shadow-lg">
+                <!-- 朱色の鳥居 -->
+                <rect x="20" y="34" width="66" height="6" rx="2" fill="#dc2626" opacity="0.85"/>
+                <rect x="26" y="46" width="54" height="4" fill="#dc2626" opacity="0.85"/>
+                <rect x="33" y="40" width="6" height="84" fill="#dc2626" opacity="0.85"/>
+                <rect x="67" y="40" width="6" height="84" fill="#dc2626" opacity="0.85"/>
+                <!-- 神主さん（浅葱色の袴・白衣・烏帽子） -->
+                <path d="M98 136 L104 94 L144 94 L150 136 Z" fill="#38bdf8"/>
+                <path d="M96 96 L104 68 L144 68 L152 96 Z" fill="#ffffff"/>
+                <circle cx="124" cy="52" r="15" fill="#fed7aa"/>
+                <path d="M116 50 Q119 47 122 50" fill="none" stroke="#1c1917" stroke-width="2" stroke-linecap="round"/>
+                <path d="M126 50 Q129 47 132 50" fill="none" stroke="#1c1917" stroke-width="2" stroke-linecap="round"/>
+                <path d="M112 40 L124 18 L136 40 Z" fill="#18181b"/>
+                <!-- 大麻（おおぬさ） -->
+                <g class="anim-onusa">
+                  <rect x="92" y="56" width="4" height="36" rx="2" fill="#d97706"/>
+                  <path d="M94 56 L78 44 L86 56 L74 64 L88 66 L80 76 L94 68 L108 76 L100 66 L114 64 L102 56 L110 44 Z" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+                </g>
+              </svg>
+            </div>
+            <div class="text-[11px] sm:text-xs text-rose-200/90 mt-1">シャラシャラ♪ 新年の福を祈願</div>
+          </div>
+
+          <!-- シーン5（8.0〜10.0秒完結 & 完了後保持）：2027年 未年（ひつじ）登場＋最終メッセージ -->
+          <div id="sceneSheep" class="story-scene">
+            <div class="text-[11px] sm:text-xs font-extrabold tracking-widest text-amber-300 bg-amber-500/15 border border-amber-400/30 px-3 py-0.5 rounded-full mb-1">
+              2027年 未年（ひつじどし）
+            </div>
+            <div id="sheepActor" class="w-24 h-24 sm:w-32 sm:h-32 flex items-center justify-center">
+              <svg viewBox="0 0 160 150" class="w-full h-full drop-shadow-lg">
+                <!-- モコモコの体 -->
+                <circle cx="80" cy="88" r="32" fill="#fffbeb"/>
+                <circle cx="54" cy="84" r="18" fill="#fef3c7"/>
+                <circle cx="106" cy="84" r="18" fill="#fef3c7"/>
+                <circle cx="64" cy="64" r="18" fill="#fffbeb"/>
+                <circle cx="96" cy="64" r="18" fill="#fffbeb"/>
+                <circle cx="62" cy="108" r="16" fill="#fef3c7"/>
+                <circle cx="98" cy="108" r="16" fill="#fef3c7"/>
+                <!-- 脚 -->
+                <rect x="62" y="116" width="8" height="18" rx="4" fill="#78350f"/>
+                <rect x="90" y="116" width="8" height="18" rx="4" fill="#78350f"/>
+                <!-- くるっとした角と顔 -->
+                <path d="M56 54 Q40 42 46 62 Q52 68 58 60" fill="none" stroke="#d97706" stroke-width="6" stroke-linecap="round"/>
+                <path d="M104 54 Q120 42 114 62 Q108 68 102 60" fill="none" stroke="#d97706" stroke-width="6" stroke-linecap="round"/>
+                <ellipse cx="80" cy="62" rx="20" ry="18" fill="#fde68a"/>
+                <circle cx="72" cy="44" r="9" fill="#ffffff"/>
+                <circle cx="82" cy="42" r="10" fill="#ffffff"/>
+                <circle cx="91" cy="45" r="8" fill="#ffffff"/>
+                <path d="M69 60 Q73 56 76 60" fill="none" stroke="#451a03" stroke-width="2.5" stroke-linecap="round"/>
+                <path d="M84 60 Q88 56 91 60" fill="none" stroke="#451a03" stroke-width="2.5" stroke-linecap="round"/>
+                <path d="M77 67 L80 70 L83 67" fill="none" stroke="#92400e" stroke-width="2" stroke-linecap="round"/>
+                <circle cx="67" cy="65" r="3" fill="#fda4af" opacity="0.8"/>
+                <circle cx="93" cy="65" r="3" fill="#fda4af" opacity="0.8"/>
+              </svg>
+            </div>
+
+            <!-- 締めくくりメッセージ -->
+            <p id="finalMessageText" class="anim-final-msg font-mincho text-center font-extrabold text-base sm:text-xl md:text-2xl text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-white to-amber-200 drop-shadow px-3 leading-snug mt-1">
+              2027年、きっと良い年になりますよ
+            </p>
+          </div>
+
+          <!-- 完了後の操作ボタン（常に最前面で確実にタップ・クリック可能） -->
+          <div class="finished-controls flex items-center justify-center gap-3">
+            <button id="replayBtn" type="button"
+                    class="flex items-center justify-center gap-1.5 bg-orange-500 hover:bg-orange-400 active:scale-95 text-zinc-950 font-extrabold text-xs sm:text-sm px-5 py-2.5 rounded-full shadow-lg shadow-orange-500/30 transition cursor-pointer">
+              <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                <path d="M8 5v14l11-7z"/>
+              </svg>
+              <span>もう一度</span>
+            </button>
+            <button id="finishedResetBtn" type="button"
+                    class="flex items-center justify-center gap-1.5 bg-zinc-800 hover:bg-zinc-700 active:scale-95 border border-zinc-600 text-zinc-100 font-bold text-xs sm:text-sm px-4 py-2.5 rounded-full shadow-lg transition cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5M4 9a9 9 0 0114.65-3.36L20 7M20 15a9 9 0 01-14.65 3.36L4 17"/>
+              </svg>
+              <span>設定</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    /**
+     * 60分ビジュアルタイマー（年末年始・鈴の音エディション）
+     * - スタート時：澄んだ鈴の音（「チリン♪」）が1回鳴る
+     * - 終了時：スタートと同じ鈴の音色で『ジングルベル』を10.0秒間演奏
+     * - 終了時アニメーション（10.0秒完結）：
+     *   0.0〜2.0s: 2026年 午年が去っていく
+     *   2.0〜4.0s: サンタクロースがやってくる
+     *   4.0〜6.0s: 大晦日のお坊さん（除夜の鐘）
+     *   6.0〜8.0s: 正月の神主さん（お祓い）
+     *   8.0〜10.0s: 2027年 未年がやってくる ＋「2027年、きっと良い年になりますよ」
+     */
+    (function () {
+      // --- 定数と状態管理 ---
+      const MAX_TOTAL_SECONDS = 60 * 60; // 3600秒 = 360度
+      const RADIUS = 176;
+      const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+
+      let selectedMinutes = 15;
+      let selectedSeconds = 0;
+      let totalDurationSec = 15 * 60;
+      let remainingSec = 15 * 60;
+
+      // 状態: 'idle' | 'running' | 'paused' | 'finished'
+      let timerState = 'idle';
+      let timerInterval = null;
+      let endTimeTimestamp = null;
+
+      // 終了アニメーション用タイマーID管理
+      let storyTimeouts = [];
+
+      // 音量設定 (0.0 ~ 1.0)
+      let volumeLevel = 0.85;
+      let previousVolume = 0.85;
+
+      // --- DOM要素の取得 ---
+      const appShell = document.getElementById('appShell');
+      const progressCircle = document.getElementById('progressCircle');
+      const setupView = document.getElementById('setupView');
+      const runningView = document.getElementById('runningView');
+      const finishedView = document.getElementById('finishedView');
+
+      const minWheel = document.getElementById('minWheel');
+      const secWheel = document.getElementById('secWheel');
+      const startBtn = document.getElementById('startBtn');
+      const digitalDisplay = document.getElementById('digitalDisplay');
+      const pauseResumeBtn = document.getElementById('pauseResumeBtn');
+      const pauseIcon = document.getElementById('pauseIcon');
+      const resumeIcon = document.getElementById('resumeIcon');
+      const pauseResumeText = document.getElementById('pauseResumeText');
+      const resetBtn = document.getElementById('resetBtn');
+      const replayBtn = document.getElementById('replayBtn');
+      const finishedResetBtn = document.getElementById('finishedResetBtn');
+
+      // ストーリー演出シーン要素
+      const sceneHorse = document.getElementById('sceneHorse');
+      const sceneSanta = document.getElementById('sceneSanta');
+      const sceneMonk = document.getElementById('sceneMonk');
+      const scenePriest = document.getElementById('scenePriest');
+      const sceneSheep = document.getElementById('sceneSheep');
+
+      const horseActor = document.getElementById('horseActor');
+      const santaActor = document.getElementById('santaActor');
+      const monkActor = document.getElementById('monkActor');
+      const gongRippleRing1 = document.getElementById('gongRippleRing1');
+      const gongRippleRing2 = document.getElementById('gongRippleRing2');
+      const priestActor = document.getElementById('priestActor');
+      const sheepActor = document.getElementById('sheepActor');
+      const finalMessageText = document.getElementById('finalMessageText');
+
+      // 音量・全画面要素
+      const volumeToggleBtn = document.getElementById('volumeToggleBtn');
+      const volumeSlider = document.getElementById('volumeSlider');
+      const volumePercent = document.getElementById('volumePercent');
+      const volIconHigh = document.getElementById('volIconHigh');
+      const volIconMute = document.getElementById('volIconMute');
+
+      const fullscreenBtn = document.getElementById('fullscreenBtn');
+      const fsExpandIcon = document.getElementById('fsExpandIcon');
+      const fsCompressIcon = document.getElementById('fsCompressIcon');
+      const fsLabel = document.getElementById('fsLabel');
+      const iosHintToast = document.getElementById('iosHintToast');
+
+      // SVG円弧の初期設定
+      progressCircle.style.strokeDasharray = `${CIRCUMFERENCE} ${CIRCUMFERENCE}`;
+      progressCircle.style.strokeDashoffset = '0';
+
+      // =========================================================
+      // 1. Web Audio API による鈴（ハンドベル／スレイベル）音源エンジン
+      // =========================================================
+      let audioCtx = null;
+      let activeBellNodes = [];
+
+      function ensureAudioContext() {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) {
+            audioCtx = new AudioContextClass();
+          }
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      /**
+       * 再生中またはスケジュール済みのすべての鈴の音を即座に停止する
+       */
+      function stopAllBellSounds() {
+        activeBellNodes.forEach((node) => {
+          try {
+            if (typeof node.stop === 'function') node.stop(0);
+            if (typeof node.disconnect === 'function') node.disconnect();
+          } catch (e) {}
+        });
+        activeBellNodes = [];
+      }
+
+      /**
+       * 澄んだ金属の鈴の音（「チリン♪」）を合成する共通楽器関数
+       */
+      function scheduleBellNote(freqHz, startOffset = 0, duration = 0.75, velocity = 1.0) {
+        if (volumeLevel <= 0.001) return;
+        const ctx = ensureAudioContext();
+        if (!ctx) return;
+
+        const now = ctx.currentTime + startOffset;
+        const end = now + duration;
+
+        const partials = [
+          { ratio: 1.0,   gain: 0.45, decay: duration * 1.0,  type: 'sine' },
+          { ratio: 2.0,   gain: 0.32, decay: duration * 0.78, type: 'sine' },
+          { ratio: 2.756, gain: 0.22, decay: duration * 0.55, type: 'sine' },
+          { ratio: 4.18,  gain: 0.14, decay: duration * 0.35, type: 'triangle' },
+          { ratio: 5.40,  gain: 0.08, decay: duration * 0.22, type: 'sine' }
+        ];
+
+        const masterNoteGain = ctx.createGain();
+        const peak = Math.max(0.001, volumeLevel * 0.48 * velocity);
+        masterNoteGain.gain.setValueAtTime(0.0001, now);
+        masterNoteGain.gain.exponentialRampToValueAtTime(peak, now + 0.008);
+        masterNoteGain.gain.exponentialRampToValueAtTime(0.0001, end);
+        masterNoteGain.connect(ctx.destination);
+        activeBellNodes.push(masterNoteGain);
+
+        partials.forEach((p) => {
+          const osc = ctx.createOscillator();
+          const pGain = ctx.createGain();
+          osc.type = p.type;
+          osc.frequency.setValueAtTime(freqHz * p.ratio, now);
+
+          pGain.gain.setValueAtTime(p.gain, now);
+          pGain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.04, p.decay));
+
+          osc.connect(pGain);
+          pGain.connect(masterNoteGain);
+
+          osc.start(now);
+          osc.stop(end + 0.02);
+          activeBellNodes.push(osc);
+        });
+
+        // 鈴の舌が当たる高周波の金属アタックノイズ
+        const clickDur = 0.045;
+        const bufferSize = Math.max(1, Math.floor(ctx.sampleRate * clickDur));
+        const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+        }
+
+        const noiseSource = ctx.createBufferSource();
+        noiseSource.buffer = noiseBuffer;
+
+        const highpass = ctx.createBiquadFilter();
+        highpass.type = 'highpass';
+        highpass.frequency.setValueAtTime(5200, now);
+
+        const clickGain = ctx.createGain();
+        clickGain.gain.setValueAtTime(0.24, now);
+        clickGain.gain.exponentialRampToValueAtTime(0.0001, now + clickDur);
+
+        noiseSource.connect(highpass);
+        highpass.connect(clickGain);
+        clickGain.connect(masterNoteGain);
+
+        noiseSource.start(now);
+        noiseSource.stop(now + clickDur + 0.01);
+        activeBellNodes.push(noiseSource);
+      }
+
+      /**
+       * スタートの合図：鈴の音が1回鳴る
+       */
+      function playStartBell() {
+        stopAllBellSounds();
+        scheduleBellNote(1318.51, 0, 0.95, 1.0);
+      }
+
+      /**
+       * 終わりの合図：スタートと同じ鈴の音色で『ジングルベル』を10.0秒間だけ演奏
+       * （サビのフルコーラスをゆったり丁寧に10.0秒で演奏）
+       */
+      function playFinishJingleBells10Sec() {
+        stopAllBellSounds();
+
+        const N = {
+          C6: 1046.50,
+          D6: 1174.66,
+          E6: 1318.51, // スタートと同じ基準ベル音
+          F6: 1396.91,
+          G6: 1567.98,
+          A6: 1760.00
+        };
+
+        // 32拍 ≒ 10.0秒（1拍 = 0.305秒）
+        const beat = 0.305;
+        const score = [
+          // 1〜2小節：ジン・グル・ベルー / ジン・グル・ベルー
+          { freq: N.E6, t: 0 * beat,  dur: 0.46, vel: 0.95 },
+          { freq: N.E6, t: 1 * beat,  dur: 0.46, vel: 0.95 },
+          { freq: N.E6, t: 2 * beat,  dur: 0.78, vel: 1.00 },
+
+          { freq: N.E6, t: 4 * beat,  dur: 0.46, vel: 0.95 },
+          { freq: N.E6, t: 5 * beat,  dur: 0.46, vel: 0.95 },
+          { freq: N.E6, t: 6 * beat,  dur: 0.78, vel: 1.00 },
+
+          // 3〜4小節：すず・が・なるー・よー / オー！
+          { freq: N.E6, t: 8 * beat,    dur: 0.46, vel: 0.95 },
+          { freq: N.G6, t: 9 * beat,    dur: 0.46, vel: 1.00 },
+          { freq: N.C6, t: 10 * beat,   dur: 0.62, vel: 0.92 },
+          { freq: N.D6, t: 11.5 * beat, dur: 0.42, vel: 0.92 },
+          { freq: N.E6, t: 12 * beat,   dur: 1.25, vel: 1.02 },
+
+          // 5〜6小節：きょう・は・たの・し・い / ソ・リ・あ・そ・び
+          { freq: N.F6, t: 16 * beat, dur: 0.46, vel: 0.95 },
+          { freq: N.F6, t: 17 * beat, dur: 0.46, vel: 0.95 },
+          { freq: N.F6, t: 18 * beat, dur: 0.60, vel: 0.98 },
+          { freq: N.F6, t: 19.5 * beat, dur: 0.35, vel: 0.90 },
+
+          { freq: N.F6, t: 20 * beat, dur: 0.46, vel: 0.95 },
+          { freq: N.E6, t: 21 * beat, dur: 0.46, vel: 0.95 },
+          { freq: N.E6, t: 22 * beat, dur: 0.46, vel: 0.95 },
+          { freq: N.E6, t: 23 * beat, dur: 0.35, vel: 0.90 },
+          { freq: N.E6, t: 23.5 * beat, dur: 0.35, vel: 0.90 },
+
+          // 7〜8小節：うた・を・うた・お・う / ジン・グル・ベル！（10.0秒で完結）
+          { freq: N.G6, t: 24 * beat, dur: 0.46, vel: 1.00 },
+          { freq: N.G6, t: 25 * beat, dur: 0.46, vel: 1.00 },
+          { freq: N.F6, t: 26 * beat, dur: 0.46, vel: 0.95 },
+          { freq: N.D6, t: 27 * beat, dur: 0.46, vel: 0.95 },
+          { freq: N.C6, t: 28 * beat, dur: 1.46, vel: 1.05 }
+        ];
+
+        score.forEach((note) => {
+          const remainingWindow = Math.max(0.1, 10.0 - note.t);
+          const actualDur = Math.min(note.dur, remainingWindow);
+          scheduleBellNote(note.freq, note.t, actualDur, note.vel);
+        });
+
+        const stopTimeout = setTimeout(() => {
+          stopAllBellSounds();
+        }, 10000);
+        storyTimeouts.push(stopTimeout);
+      }
+
+      function playVolumePreviewBell() {
+        if (volumeLevel <= 0.001) return;
+        scheduleBellNote(1318.51, 0, 0.45, 0.75);
+      }
+
+      // =========================================================
+      // 2. ドラム式ピッカーの構築と制御
+      // =========================================================
+      function getDrumItemHeight() {
+        const val = getComputedStyle(document.documentElement).getPropertyValue('--drum-item-height').trim();
+        return parseFloat(val) || 64;
+      }
+
+      function buildDrumWheel(wheelEl, maxVal, initialVal, onChange) {
+        wheelEl.innerHTML = '';
+        for (let i = 0; i <= maxVal; i++) {
+          const div = document.createElement('div');
+          div.className = 'drum-item';
+          div.textContent = String(i).padStart(2, '0');
+          div.dataset.value = String(i);
+          div.addEventListener('click', () => {
+            const itemH = getDrumItemHeight();
+            wheelEl.scrollTo({ top: i * itemH, behavior: 'smooth' });
+          });
+          wheelEl.appendChild(div);
+        }
+
+        let scrollTimeout = null;
+        const updateActiveItem = () => {
+          const itemH = getDrumItemHeight();
+          const idx = Math.round(wheelEl.scrollTop / itemH);
+          const clampedIdx = Math.max(0, Math.min(maxVal, idx));
+          const items = wheelEl.querySelectorAll('.drum-item');
+          items.forEach((el, index) => {
+            el.classList.toggle('active', index === clampedIdx);
+          });
+          onChange(clampedIdx);
+        };
+
+        wheelEl.addEventListener('scroll', () => {
+          updateActiveItem();
+          clearTimeout(scrollTimeout);
+          scrollTimeout = setTimeout(() => {
+            updateActiveItem();
+          }, 80);
+        }, { passive: true });
+
+        requestAnimationFrame(() => {
+          const itemH = getDrumItemHeight();
+          wheelEl.scrollTop = initialVal * itemH;
+          updateActiveItem();
+        });
+      }
+
+      function scrollWheelTo(wheelEl, value, smooth = true) {
+        const itemH = getDrumItemHeight();
+        wheelEl.scrollTo({
+          top: value * itemH,
+          behavior: smooth ? 'smooth' : 'auto'
+        });
+      }
+
+      function initDrums() {
+        buildDrumWheel(minWheel, 60, selectedMinutes, (val) => {
+          selectedMinutes = val;
+          if (selectedMinutes === 60 && selectedSeconds > 0) {
+            selectedSeconds = 0;
+            scrollWheelTo(secWheel, 0, true);
+          }
+          syncRingFromSetup();
+        });
+
+        buildDrumWheel(secWheel, 59, selectedSeconds, (val) => {
+          if (selectedMinutes === 60 && val > 0) {
+            selectedSeconds = 0;
+            scrollWheelTo(secWheel, 0, true);
+          } else {
+            selectedSeconds = val;
+          }
+          syncRingFromSetup();
+        });
+      }
+
+      window.addEventListener('resize', () => {
+        if (timerState === 'idle') {
+          scrollWheelTo(minWheel, selectedMinutes, false);
+          scrollWheelTo(secWheel, selectedSeconds, false);
+        }
+      });
+
+      // =========================================================
+      // 3. 円形ゲージとデジタル表示の更新
+      // =========================================================
+      function updateRingVisual(secondsValue) {
+        const clamped = Math.max(0, Math.min(MAX_TOTAL_SECONDS, secondsValue));
+        const ratio = clamped / MAX_TOTAL_SECONDS;
+        const dashOffset = CIRCUMFERENCE * (1 - ratio);
+        progressCircle.style.strokeDashoffset = String(dashOffset);
+      }
+
+      function formatMMSS(totalSec) {
+        const safeSec = Math.max(0, Math.ceil(totalSec));
+        const mins = Math.floor(safeSec / 60);
+        const secs = safeSec % 60;
+        return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      }
+
+      function syncRingFromSetup() {
+        const sec = selectedMinutes * 60 + selectedSeconds;
+        updateRingVisual(sec);
+        if (sec === 0) {
+          startBtn.classList.add('opacity-40', 'pointer-events-none');
+        } else {
+          startBtn.classList.remove('opacity-40', 'pointer-events-none');
+        }
+      }
+
+      // =========================================================
+      // 4. 終了時の10秒間リレーアニメーション制御
+      // =========================================================
+      function clearStoryAnimations() {
+        storyTimeouts.forEach((id) => clearTimeout(id));
+        storyTimeouts = [];
+
+        [sceneHorse, sceneSanta, sceneMonk, scenePriest, sceneSheep].forEach((el) => {
+          el.classList.remove('active');
+        });
+      }
+
+      function triggerReflowAnimation(el, animClass) {
+        el.classList.remove(animClass);
+        void el.offsetWidth;
+        el.classList.add(animClass);
+      }
+
+      /**
+       * 10.0秒間で完結する年末年始ストーリーアニメーションを再生（各シーン2.0秒）
+       * 0.0s - 2.0s : 2026年 午年（馬）が去る
+       * 2.0s - 4.0s : サンタクロースがやってくる
+       * 4.0s - 6.0s : 大晦日のお坊さん（除夜の鐘）
+       * 6.0s - 8.0s : 正月の神主さん（お祓い）
+       * 8.0s - 10.0s : 2027年 未年（羊）登場 ＋「2027年、きっと良い年になりますよ」
+       */
+      function playEndingStoryAnimation10Sec() {
+        clearStoryAnimations();
+        setupView.classList.add('hidden');
+        runningView.classList.add('hidden');
+        finishedView.classList.remove('hidden');
+
+        // 【0.0秒〜2.0秒】シーン1：2026年 午年が去っていく
+        sceneHorse.classList.add('active');
+        triggerReflowAnimation(horseActor, 'anim-horse-leave');
+
+        // 【2.0秒〜4.0秒】シーン2：サンタクロースがやってくる
+        storyTimeouts.push(setTimeout(() => {
+          sceneHorse.classList.remove('active');
+          sceneSanta.classList.add('active');
+          triggerReflowAnimation(santaActor, 'anim-santa');
+        }, 2000));
+
+        // 【4.0秒〜6.0秒】シーン3：大晦日のお坊さん
+        storyTimeouts.push(setTimeout(() => {
+          sceneSanta.classList.remove('active');
+          sceneMonk.classList.add('active');
+          triggerReflowAnimation(monkActor, 'anim-monk');
+          triggerReflowAnimation(gongRippleRing1, 'anim-ripple-1');
+          triggerReflowAnimation(gongRippleRing2, 'anim-ripple-2');
+        }, 4000));
+
+        // 【6.0秒〜8.0秒】シーン4：正月の神主さん
+        storyTimeouts.push(setTimeout(() => {
+          sceneMonk.classList.remove('active');
+          scenePriest.classList.add('active');
+          triggerReflowAnimation(priestActor, 'anim-priest');
+        }, 6000));
+
+        // 【8.0秒〜10.0秒完結】シーン5：2027年 未年が登場 ＋ 最終メッセージ表示
+        storyTimeouts.push(setTimeout(() => {
+          scenePriest.classList.remove('active');
+          sceneSheep.classList.add('active');
+          triggerReflowAnimation(sheepActor, 'anim-sheep-in');
+          triggerReflowAnimation(finalMessageText, 'anim-final-msg');
+        }, 8000));
+      }
+
+      // =========================================================
+      // 5. タイマー制御ロジック（スタート・一時停止・再開・リセット）
+      // =========================================================
+      function switchToRunningUI() {
+        clearStoryAnimations();
+        setupView.classList.add('hidden');
+        finishedView.classList.add('hidden');
+        runningView.classList.remove('hidden');
+      }
+
+      function switchToSetupUI() {
+        clearStoryAnimations();
+        stopAllBellSounds();
+        runningView.classList.add('hidden');
+        finishedView.classList.add('hidden');
+        setupView.classList.remove('hidden');
+        appShell.classList.remove('is-paused', 'is-finished');
+        requestAnimationFrame(() => {
+          scrollWheelTo(minWheel, selectedMinutes, false);
+          scrollWheelTo(secWheel, selectedSeconds, false);
+          syncRingFromSetup();
+        });
+      }
+
+      function updatePauseResumeButtonUI() {
+        if (timerState === 'running') {
+          appShell.classList.remove('is-paused');
+          pauseIcon.classList.remove('hidden');
+          resumeIcon.classList.add('hidden');
+          pauseResumeText.textContent = '一時停止';
+          pauseResumeBtn.classList.remove('border-orange-500/60', 'bg-orange-500/15');
+        } else if (timerState === 'paused') {
+          appShell.classList.add('is-paused');
+          pauseIcon.classList.add('hidden');
+          resumeIcon.classList.remove('hidden');
+          pauseResumeText.textContent = '再開';
+          pauseResumeBtn.classList.add('border-orange-500/60', 'bg-orange-500/15');
+        }
+      }
+
+      function startCountdownTick() {
+        clearInterval(timerInterval);
+        let lastDisplayedSecond = Math.ceil(remainingSec);
+
+        timerInterval = setInterval(() => {
+          if (timerState !== 'running') return;
+
+          const now = Date.now();
+          const diffMs = endTimeTimestamp - now;
+          const currentCeilSec = Math.max(0, Math.ceil(diffMs / 1000));
+
+          if (currentCeilSec !== lastDisplayedSecond) {
+            lastDisplayedSecond = currentCeilSec;
+            remainingSec = currentCeilSec;
+            digitalDisplay.textContent = formatMMSS(remainingSec);
+            updateRingVisual(remainingSec);
+          }
+
+          if (diffMs <= 0) {
+            completeTimer();
+          }
+        }, 100);
+      }
+
+      function startNewTimer() {
+        const sec = selectedMinutes * 60 + selectedSeconds;
+        if (sec <= 0) return;
+
+        // 進行中の演出や音をすべて確実に停止
+        clearInterval(timerInterval);
+        clearStoryAnimations();
+        stopAllBellSounds();
+
+        // ユーザー操作直後にAudioContextを有効化し、スタートの鈴の音を1回鳴らす
+        ensureAudioContext();
+        playStartBell();
+
+        totalDurationSec = sec;
+        remainingSec = sec;
+        timerState = 'running';
+        endTimeTimestamp = Date.now() + remainingSec * 1000;
+
+        appShell.classList.remove('is-finished', 'is-paused');
+        digitalDisplay.textContent = formatMMSS(remainingSec);
+        updateRingVisual(remainingSec);
+
+        switchToRunningUI();
+        updatePauseResumeButtonUI();
+        startCountdownTick();
+      }
+
+      function pauseTimer() {
+        if (timerState !== 'running') return;
+        clearInterval(timerInterval);
+        const diffMs = Math.max(0, endTimeTimestamp - Date.now());
+        remainingSec = diffMs / 1000;
+        timerState = 'paused';
+        updatePauseResumeButtonUI();
+      }
+
+      function resumeTimer() {
+        if (timerState !== 'paused') return;
+        ensureAudioContext();
+        timerState = 'running';
+        endTimeTimestamp = Date.now() + remainingSec * 1000;
+        updatePauseResumeButtonUI();
+        startCountdownTick();
+      }
+
+      function completeTimer() {
+        clearInterval(timerInterval);
+        remainingSec = 0;
+        timerState = 'finished';
+        digitalDisplay.textContent = '00:00';
+        updateRingVisual(0);
+        appShell.classList.add('is-finished');
+
+        // 10.0秒間のアニメーションと、同じ鈴の音色の『ジングルベル』（10.0秒間）を同時スタート
+        playEndingStoryAnimation10Sec();
+        playFinishJingleBells10Sec();
+      }
+
+      function resetToSetup() {
+        clearInterval(timerInterval);
+        clearStoryAnimations();
+        stopAllBellSounds();
+        timerState = 'idle';
+        remainingSec = selectedMinutes * 60 + selectedSeconds;
+        switchToSetupUI();
+      }
+
+      // イベントリスナー登録
+      startBtn.addEventListener('click', startNewTimer);
+      replayBtn.addEventListener('click', startNewTimer);
+      finishedResetBtn.addEventListener('click', resetToSetup);
+
+      pauseResumeBtn.addEventListener('click', () => {
+        if (timerState === 'running') {
+          pauseTimer();
+        } else if (timerState === 'paused') {
+          resumeTimer();
+        }
+      });
+
+      digitalDisplay.addEventListener('click', () => {
+        if (timerState === 'running') {
+          pauseTimer();
+        } else if (timerState === 'paused') {
+          resumeTimer();
+        }
+      });
+
+      resetBtn.addEventListener('click', resetToSetup);
+
+      // =========================================================
+      // 6. 音量コントロール
+      // =========================================================
+      function updateVolumeUI() {
+        const pct = Math.round(volumeLevel * 100);
+        volumeSlider.value = String(pct);
+        volumePercent.textContent = `${pct}%`;
+
+        if (pct === 0) {
+          volIconHigh.classList.add('hidden');
+          volIconMute.classList.remove('hidden');
+        } else {
+          volIconHigh.classList.remove('hidden');
+          volIconMute.classList.add('hidden');
+        }
+      }
+
+      volumeSlider.addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        volumeLevel = val / 100;
+        if (volumeLevel > 0) {
+          previousVolume = volumeLevel;
+        } else {
+          stopAllBellSounds();
+        }
+        updateVolumeUI();
+      });
+
+      volumeSlider.addEventListener('change', () => {
+        playVolumePreviewBell();
+      });
+
+      volumeToggleBtn.addEventListener('click', () => {
+        if (volumeLevel > 0) {
+          previousVolume = volumeLevel;
+          volumeLevel = 0;
+          stopAllBellSounds();
+        } else {
+          volumeLevel = previousVolume > 0 ? previousVolume : 0.85;
+          playVolumePreviewBell();
+        }
+        updateVolumeUI();
+      });
+
+      // =========================================================
+      // 7. iPad / iPhone / PC 全画面表示制御
+      // =========================================================
+      function isFullscreenActive() {
+        return Boolean(
+          document.fullscreenElement ||
+          document.webkitFullscreenElement ||
+          document.mozFullScreenElement ||
+          document.msFullscreenElement
+        );
+      }
+
+      function updateFullscreenIcon() {
+        const active = isFullscreenActive();
+        fsExpandIcon.classList.toggle('hidden', active);
+        fsCompressIcon.classList.toggle('hidden', !active);
+        fsLabel.textContent = active ? '解除' : '全画面';
+      }
+
+      let toastTimer = null;
+      function showIosSafariHint() {
+        iosHintToast.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          iosHintToast.classList.add('hidden');
+        }, 5500);
+      }
+
+      fullscreenBtn.addEventListener('click', async () => {
+        const docEl = document.documentElement;
+        try {
+          if (!isFullscreenActive()) {
+            if (docEl.requestFullscreen) {
+              await docEl.requestFullscreen();
+            } else if (docEl.webkitRequestFullscreen) {
+              await docEl.webkitRequestFullscreen();
+            } else {
+              showIosSafariHint();
+            }
+          } else {
+            if (document.exitFullscreen) {
+              await document.exitFullscreen();
+            } else if (document.webkitExitFullscreen) {
+              await document.webkitExitFullscreen();
+            }
+          }
+        } catch (err) {
+          showIosSafariHint();
+        }
+        updateFullscreenIcon();
+      });
+
+      document.addEventListener('fullscreenchange', updateFullscreenIcon);
+      document.addEventListener('webkitfullscreenchange', updateFullscreenIcon);
+
+      // =========================================================
+      // 初期化実行
+      // =========================================================
+      initDrums();
+      syncRingFromSetup();
+      updateVolumeUI();
+    })();
+  </script>
+</body>
+</html>
